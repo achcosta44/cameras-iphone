@@ -19,7 +19,7 @@ env:
 
 jobs:
   testar:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
           xcrun simctl spawn "$ID" "$PWD/som" "$PWD/fala.aac"
 
   montar:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
