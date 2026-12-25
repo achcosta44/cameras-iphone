@@ -12,7 +12,7 @@ fun contas() {
     val s = SessaoNuvem(mapOf("userId" to "-2101234567", "accessId" to c.getString("acesso"), "accessToken" to c.getString("ficha"),
         "area" to "area", "regRegion" to "BR"), listOf(AparelhoNuvem("1", "Portão", null), AparelhoNuvem("2", "Rua", "x")))
     val copia = SessaoNuvem.de(s.json())!!
-    check(copia.json() == s.json() && copia.aparelhos[0].senha == null && copia.aparelhos[0].nome == "Portão")
+    check(SessaoNuvem.CAMPOS.all { copia.campo(it) == s.campo(it) } && copia.aparelhos[0].senha == null && copia.aparelhos[0].nome == "Portão")
     val lista = Entrada.pedidoDaLista(chaves, copia, unico, "BR", 1_766_700_000_123uL, 777)!!
     fun mostra(p: Entrada.Pedido) = mapOf("cabecalho" to p.cabecalho, "corpo" to String(p.corpo))
     println(JSONObject(mapOf(
