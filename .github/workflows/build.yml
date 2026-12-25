@@ -1,0 +1,42 @@
+name: Montar app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  montar:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gerar projeto
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compilar sem assinatura
+        run: |
+          set -o pipefail
+          xcodebuild -project Cameras.xcodeproj -scheme Cameras -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Empacotar
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Cameras.app Payload/
+          zip -qry Cameras.ipa Payload
+
+      - name: Publicar para baixar no iPhone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ github.run_number }}" Cameras.ipa \
+            --title "Câmeras ${{ github.run_number }}" --notes "Instalar pelo SideStore." --target "$GITHUB_SHA"
