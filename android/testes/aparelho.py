@@ -1,0 +1,154 @@
+"""Abre o app num celular simulado e usa como uma pessoa usaria.
+
+uso: aparelho.py <app de teste.apk> <app final.apk> <pasta das telas>
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from PIL import Image
+
+TESTE, FINAL, PASTA = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+PASTA.mkdir(parents=True, exist_ok=True)
+APP = "br.cameras.yoosee"
+
+
+def adb(*a, bruto=False):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=90)
+    return r.stdout if bruto else (r.stdout + r.stderr).decode(errors="replace")
+
+
+def tela(nome):
+    (PASTA / f"{nome}.png").write_bytes(adb("exec-out", "screencap", "-p", bruto=True))
+
+
+def registro():
+    return adb("logcat", "-d", "-s", "Cameras:I")
+
+
+def reprova(motivo):
+    tela("falha")
+    (PASTA / "registro.txt").write_text(adb("logcat", "-d", "-t", "3000"), encoding="utf-8")
+    print(registro())
+    print(adb("logcat", "-d", "-s", "AndroidRuntime:E", "System.err:W"))
+    raise SystemExit("FALHOU " + motivo)
+
+
+def espera(nome, cond, segundos=30):
+    fim = time.time() + segundos
+    while time.time() < fim:
+        r = cond()
+        if r:
+            print("ok", nome, r if isinstance(r, str) else "", flush=True)
+            return r
+        time.sleep(0.7)
+    reprova(nome)
+
+
+def acha(rotulo):
+    adb("shell", "rm", "-f", "/sdcard/u.xml")
+    adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+    try:
+        raiz = ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml", bruto=True))
+    except ET.ParseError:
+        return None
+    for n in raiz.iter("node"):
+        if rotulo in (n.get("text"), n.get("content-desc")):
+            x0, y0, x1, y1 = map(int, re.findall(r"\d+", n.get("bounds")))
+            return (x0 + x1) // 2, (y0 + y1) // 2
+    return None
+
+
+def toca(rotulo):
+    x, y = espera("achar " + rotulo, lambda: acha(rotulo))
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def abre(*extra):
+    adb("shell", "am", "start", "-n", f"{APP}/br.cameras.MainActivity", *extra)
+
+
+def vivas():
+    achadas = re.findall(r"(\S+ ao vivo .*)", registro())
+    return len(achadas) >= 2 and " | ".join(achadas[-2:])
+
+
+def fotos():
+    return re.findall(r"camera_\S+\.jpg", adb("shell", "ls", "/sdcard/Pictures/Cameras"))
+
+
+def sem_queda(quando):
+    if "FATAL EXCEPTION" in adb("logcat", "-d", "-s", "AndroidRuntime:E"):
+        reprova("o app fechou sozinho: " + quando)
+
+
+print("Android", adb("shell", "getprop", "ro.build.version.release").strip())
+r = adb("install", "-g", "-r", TESTE)
+if "Success" not in r:
+    reprova("instalar: " + r)
+adb("logcat", "-c")
+abre()
+espera("tela de entrada", lambda: acha("Entrar"))
+espera("cofre", lambda: "cofre ok" in registro())
+tela("1-entrada")
+
+adb("shell", "am", "force-stop", APP)
+adb("logcat", "-c")
+abre("--ez", "simulado", "true")
+espera("duas cameras ao vivo", vivas, 60)
+time.sleep(3)
+tela("2-cameras")
+espera("som AMR", lambda: re.search(r"som AMR 4[34]\d Hz, taxa 8000", registro()) and "440 Hz")
+
+toca("Mover para a direita")
+espera("setas do Portao", lambda: registro().count("10000001 giro 1") == 5)
+
+toca("Tirar foto")
+espera("foto salva", lambda: bool(fotos()))
+time.sleep(1)
+adb("pull", "/sdcard/Pictures/Cameras/" + fotos()[0], str(PASTA / "3-foto.jpg"))
+foto = Image.open(PASTA / "3-foto.jpg").convert("RGB")
+cores = len(set(foto.resize((192, 108)).getdata()))
+if foto.size != (1920, 1080) or cores < 300:
+    reprova(f"foto {foto.size}, {cores} cores")
+print("ok foto em HD", foto.size, cores, "cores")
+espera("foto na galeria", lambda: "camera_" in adb("shell", "content", "query", "--uri", "content://media/external/images/media",
+                                                  "--projection", "_display_name"))
+
+toca("Destacar Porta da Rua")
+espera("troca de camera", lambda: bool(acha("Controlando: Porta da Rua")))
+espera("som AAC", lambda: re.search(r"som AAC 4[34]\d Hz, taxa 16000", registro()) and "440 Hz")
+toca("Mover para cima")
+espera("setas da Porta da Rua", lambda: registro().count("4300000001 giro 2") == 5)
+tela("4-trocada")
+
+adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+adb("shell", "settings", "put", "system", "user_rotation", "1")
+time.sleep(4)
+tela("5-deitado")
+adb("shell", "settings", "put", "system", "user_rotation", "0")
+time.sleep(2)
+sem_queda("ao usar")
+
+adb("logcat", "-c")
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+time.sleep(3)
+abre()
+espera("volta sozinho ao reabrir", vivas, 60)
+time.sleep(2)
+tela("6-reaberto")
+sem_queda("ao reabrir")
+
+adb("uninstall", APP)
+r = adb("install", FINAL)
+if "Success" not in r:
+    reprova("instalar o app final: " + r)
+adb("logcat", "-c")
+abre("--ez", "simulado", "true")
+espera("app final abre na entrada", lambda: acha("Entrar"))
+tela("7-final")
+sem_queda("app final")
+print("TUDO CERTO")

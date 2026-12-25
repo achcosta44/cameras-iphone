@@ -1,6 +1,6 @@
 # Licenças de terceiros
 
-Os arquivos em `Sources/Nuvem` são uma adaptação para Swift de partes do projeto
+Os arquivos em `Sources/Nuvem` (Swift) e em `android/app/src/main/java/br/cameras/nuvem` (Kotlin) são adaptações de partes do projeto
 [ha-yoosee](https://github.com/bukta-attila/ha-yoosee), distribuído sob a licença abaixo.
 
 ```

@@ -8,3 +8,11 @@ Info.plist
 Sources/app_keys.json
 Amr/
 AmrTeste/
+
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/
+android/app/src/debug/assets/
+*.apk
+*.p12

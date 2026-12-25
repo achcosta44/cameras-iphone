@@ -8,3 +8,7 @@ App de iPhone para ver câmeras Yoosee sem computador ligado: em casa, direto pe
 - O acesso pela nuvem não é oficial e pode parar se a Yoosee mudar o serviço. Créditos em `LICENCAS.md`.
 
 O GitHub Actions monta o arquivo `Cameras.ipa` a cada alteração; ele aparece em **Releases**.
+
+## Android
+
+A pasta `android` tem o mesmo app para Android 8 ou mais novo, sempre pela nuvem da Yoosee. Baixe o `Cameras.apk` em **Releases > Câmeras para Android**. As senhas ficam cifradas no celular, com a chave guardada no Android Keystore.
