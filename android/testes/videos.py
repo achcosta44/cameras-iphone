@@ -48,4 +48,6 @@ for i, v in enumerate(rua):
         usados += 1
     tudo += synth_av.frame(v, i * 66666, tuple(sons), version=0)
 (saida / "rua.bin").write_bytes(tudo)
+# nota de 440 Hz em AMR 12.2 kbps, 2 segundos (o ffmpeg do Ubuntu nao cria AMR)
+(saida / "amr.bin").write_bytes(bytes.fromhex(Path(__file__).with_name("amr440.txt").read_text()))
 print("videos prontos", [(p.name, p.stat().st_size) for p in saida.glob("*.bin")])

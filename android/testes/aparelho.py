@@ -14,6 +14,7 @@ from PIL import Image
 TESTE, FINAL, PASTA = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 PASTA.mkdir(parents=True, exist_ok=True)
 APP = "br.cameras.yoosee"
+falhas = []
 
 
 def adb(*a, bruto=False):
@@ -45,7 +46,9 @@ def espera(nome, cond, segundos=30):
             print("ok", nome, r if isinstance(r, str) else "", flush=True)
             return r
         time.sleep(0.7)
-    reprova(nome)
+    print("FALHOU", nome, flush=True)
+    tela("falha-" + re.sub(r"\W+", "-", nome))
+    falhas.append(nome)
 
 
 def acha(rotulo):
@@ -63,8 +66,9 @@ def acha(rotulo):
 
 
 def toca(rotulo):
-    x, y = espera("achar " + rotulo, lambda: acha(rotulo))
-    adb("shell", "input", "tap", str(x), str(y))
+    onde = espera("achar " + rotulo, lambda: acha(rotulo))
+    if onde:
+        adb("shell", "input", "tap", str(onde[0]), str(onde[1]))
 
 
 def abre(*extra):
@@ -107,7 +111,8 @@ toca("Mover para a direita")
 espera("setas do Portao", lambda: registro().count("10000001 giro 1") == 5)
 
 toca("Tirar foto")
-espera("foto salva", lambda: bool(fotos()))
+if not espera("foto salva", lambda: bool(fotos())):
+    reprova("foto")
 time.sleep(1)
 adb("pull", "/sdcard/Pictures/Cameras/" + fotos()[0], str(PASTA / "3-foto.jpg"))
 foto = Image.open(PASTA / "3-foto.jpg").convert("RGB")
@@ -151,4 +156,6 @@ abre("--ez", "simulado", "true")
 espera("app final abre na entrada", lambda: acha("Entrar"))
 tela("7-final")
 sem_queda("app final")
+if falhas:
+    reprova(", ".join(falhas))
 print("TUDO CERTO")

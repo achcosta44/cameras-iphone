@@ -2,9 +2,6 @@ package br.cameras
 
 import android.app.Activity
 import android.content.res.AssetManager
-import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
 import android.util.Log
 import br.cameras.nuvem.AparelhoNuvem
 import br.cameras.nuvem.ClienteNuvem
@@ -14,16 +11,13 @@ import br.cameras.nuvem.SeparadorIoT
 import br.cameras.nuvem.SessaoNuvem
 import br.cameras.nuvem.SomCodec
 import br.cameras.nuvem.Unidade
-import kotlin.math.PI
-import kotlin.math.sin
 
 /** Versao de teste: troca as cameras por videos gravados na montagem (ver testes/videos.py). */
 object Simulacao {
     var sessao: SessaoNuvem? = null
         private set
     private lateinit var arquivos: AssetManager
-    /** O Android sabe criar AMR; assim o teste nao precisa trazer um arquivo pronto. */
-    private val amr by lazy { criaAMR() }
+    private val amr by lazy { arquivos.open("amr.bin").use { it.readBytes() }.toList().chunked(32).map { it.toByteArray() } }
 
     fun prepara(a: Activity) {
         val cofre = Cofre(a)
@@ -65,40 +59,5 @@ object Simulacao {
         }
 
         override fun gira(opcao: Int) { Log.i("Cameras", "$id giro $opcao") }
-    }
-
-    private fun criaAMR(): List<ByteArray> {
-        val f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AMR_NB, 8000, 1)
-        f.setInteger(MediaFormat.KEY_BIT_RATE, 12200)
-        f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 320)
-        val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AMR_NB)
-        c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        c.start()
-        val saida = ArrayList<ByteArray>()
-        val info = MediaCodec.BufferInfo()
-        var n = 0
-        val fim = System.nanoTime() + 5_000_000_000
-        while (saida.size < 100 && System.nanoTime() < fim) {
-            val e = c.dequeueInputBuffer(5000)
-            if (e >= 0) {
-                val b = c.getInputBuffer(e)!!
-                b.clear()
-                repeat(160) {
-                    val v = (12000 * sin(2 * PI * 440 * n++ / 8000)).toInt()
-                    b.put(v.toByte())
-                    b.put((v shr 8).toByte())
-                }
-                c.queueInputBuffer(e, 0, 320, n * 125L, 0)
-            }
-            val s = c.dequeueOutputBuffer(info, 5000)
-            if (s >= 0) {
-                val d = ByteArray(info.size)
-                c.getOutputBuffer(s)!!.apply { position(info.offset) }.get(d)
-                if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) d.toList().chunked(32).filter { it.size == 32 }.forEach { saida += it.toByteArray() }
-                c.releaseOutputBuffer(s, false)
-            }
-        }
-        c.release()
-        return saida
     }
 }
