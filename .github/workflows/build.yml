@@ -8,12 +8,54 @@ on:
 permissions:
   contents: write
 
+env:
+  # versao conferida do projeto de onde vem o protocolo e as cameras simuladas
+  HA_YOOSEE: b34f324ad116c92cd02e922cefb6b287b8abf3ec
+  CHAVES_SHA256: ed45455fd9f5c141047ff016ea9ecb486d7f6d2051e0ef8e19be42e744142ac8
+
 jobs:
+  testar:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar o teste
+        run: swiftc -O -o testar Sources/Nuvem/*.swift Testes/main.swift
+      - name: Testar com cameras simuladas
+        run: |
+          git clone -q https://github.com/bukta-attila/ha-yoosee.git ../ha-yoosee
+          git -C ../ha-yoosee checkout -q "$HA_YOOSEE"
+          python3 -m venv ../py
+          ../py/bin/pip install -q cryptography==51.0.1
+          ../py/bin/python Testes/simular.py ../ha-yoosee ./testar
+
+  som:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Abrir o som no simulador
+        run: |
+          xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios16.0-simulator \
+            -o som Sources/SomComprimido.swift Testes/som.swift
+          say -o fala.aiff "teste de som da camera"
+          afconvert -f adts -d aac@16000 -c 1 fala.aiff fala.aac
+          ID=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" > /dev/null
+          xcrun simctl spawn "$ID" "$PWD/som" "$PWD/fala.aac"
+
   montar:
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+
+      - name: Baixar os codigos do aplicativo Yoosee
+        run: |
+          curl -fsSL -o Sources/app_keys.json \
+            "https://raw.githubusercontent.com/bukta-attila/ha-yoosee/$HA_YOOSEE/custom_components/yoosee_cloud/app_keys.json"
+          echo "$CHAVES_SHA256  Sources/app_keys.json" | shasum -a 256 -c
 
       - name: Gerar projeto
         run: |
@@ -32,11 +74,24 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Cameras.app Payload/
+          test -f Payload/Cameras.app/app_keys.json
           zip -qry Cameras.ipa Payload
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: Cameras.ipa
+
+  publicar:
+    needs: [testar, montar]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
       - name: Publicar para baixar no iPhone
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ github.run_number }}" Cameras.ipa \
+          gh release create "v${{ github.run_number }}" Cameras.ipa -R "$GITHUB_REPOSITORY" \
             --title "Câmeras ${{ github.run_number }}" --notes "Instalar pelo SideStore." --target "$GITHUB_SHA"
