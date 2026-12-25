@@ -1,12 +1,14 @@
 import AVFoundation
 
-/// Toca o som da camera em destaque (PCMA / A-law). Usar sempre na mesma fila.
+/// Toca o som da camera em destaque. Usar sempre na mesma fila.
 final class AudioPlayer {
     private var engine: AVAudioEngine?
     private var node: AVAudioPlayerNode?
     private var format: AVAudioFormat?
     private let lock = NSLock()
     private var queued: Double = 0
+    private var comprimido: SomComprimido?
+    private var semFormato = false
 
     private static let table: [Float] = (0..<256).map { value in
         let a = UInt8(value) ^ 0x55
@@ -23,8 +25,26 @@ final class AudioPlayer {
     func play(packet p: [UInt8], rate: Double) {
         guard p.count > 12 else { return }
         let start = 12 + Int(p[0] & 0x0F) * 4
-        guard start < p.count, prepare(rate: rate), let node, let format else { return }
-        let count = p.count - start
+        guard start < p.count else { return }
+        play(samples: p[start...].map { Self.table[Int($0)] }, rate: rate)
+    }
+
+    /// Som que vem pela nuvem.
+    func play(frames: [Bytes], codec: SomCodec) {
+        if codec == .alaw { return play(samples: frames.joined().map { Self.table[Int($0)] }, rate: 8000) }
+        guard codec != .outro, !semFormato, let first = frames.first else { return }
+        if comprimido == nil {
+            comprimido = SomComprimido(aac: codec == .aac, primeiro: first)
+            semFormato = comprimido == nil
+        }
+        guard let comprimido else { return }
+        let packets = codec == .aac ? frames.flatMap(SomComprimido.quadrosAAC) : frames
+        play(samples: comprimido.abre(packets), rate: comprimido.taxa)
+    }
+
+    private func play(samples values: [Float], rate: Double) {
+        guard !values.isEmpty, prepare(rate: rate), let node, let format else { return }
+        let count = values.count
         let seconds = Double(count) / rate
 
         // se acumular atraso, pula um pedaco para o som acompanhar a imagem
@@ -37,7 +57,7 @@ final class AudioPlayer {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
               let samples = buffer.floatChannelData?[0] else { return }
         buffer.frameLength = AVAudioFrameCount(count)
-        for i in 0..<count { samples[i] = Self.table[Int(p[start + i])] }
+        for i in 0..<count { samples[i] = values[i] }
         node.scheduleBuffer(buffer) { [weak self] in
             guard let self else { return }
             self.lock.lock()
@@ -67,6 +87,13 @@ final class AudioPlayer {
         } catch {
             return false
         }
+    }
+
+    /// Esquece o formato do som; usar ao trocar de ligacao.
+    func reset() {
+        stop()
+        comprimido = nil
+        semFormato = false
     }
 
     func stop() {

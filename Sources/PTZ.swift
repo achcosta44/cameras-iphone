@@ -5,6 +5,15 @@ import Network
 enum PTZ {
     enum Direction {
         case up, down, left, right
+        /// Codigo do mesmo comando na nuvem.
+        var nuvem: UInt8 {
+            switch self {
+            case .left: return 0
+            case .right: return 1
+            case .up: return 2
+            case .down: return 3
+            }
+        }
         var vector: (x: Int, y: Int) {
             switch self {
             case .up: return (0, 1)

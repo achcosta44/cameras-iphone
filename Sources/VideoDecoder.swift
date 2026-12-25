@@ -51,6 +51,31 @@ final class VideoDecoder {
         if marker { finishFrame() }
     }
 
+    /// Quadro completo, com as partes separadas por 00 00 01 (e assim que vem pela nuvem).
+    func add(annexB d: [UInt8]) {
+        var start = -1
+        var i = 0
+        while i + 2 < d.count {
+            if d[i + 2] > 1 {
+                i += 3
+            } else if d[i] == 0, d[i + 1] == 0, d[i + 2] == 1 {
+                if start >= 0 { add(nal: Self.trimmed(d, start, i)) }
+                start = i + 3
+                i += 3
+            } else {
+                i += 1
+            }
+        }
+        if start >= 0 { add(nal: Self.trimmed(d, start, d.count)) }
+        finishFrame()
+    }
+
+    private static func trimmed(_ d: [UInt8], _ from: Int, _ to: Int) -> [UInt8] {
+        var end = to
+        while end > from, d[end - 1] == 0 { end -= 1 }
+        return Array(d[from..<end])
+    }
+
     private func splitH264(_ p: [UInt8], _ start: Int, _ end: Int) {
         switch p[start] & 0x1F {
         case 28: // parte dividida em varios pacotes

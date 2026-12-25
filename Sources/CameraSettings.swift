@@ -8,6 +8,8 @@ struct CameraSettings: Codable, Identifiable, Equatable {
     var user: String
     /// Ligado para cameras que recusam a senha no formato padrao, mas liberam o video sem ela.
     var withoutPassword: Bool
+    /// Identificacao na conta Yoosee, usada fora de casa.
+    var nuvemID: String?
 
     static let defaults = [
         CameraSettings(id: "cam1", name: "Portão", host: "192.168.3.47", user: "admin", withoutPassword: false),

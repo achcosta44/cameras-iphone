@@ -43,12 +43,15 @@ final class CameraStream: ObservableObject, Identifiable {
         case stopped, connecting, live
         case waiting(String)
         case wrongPassword
+        case conta(String)
     }
 
     let id: String
     @Published private(set) var settings: CameraSettings
     @Published private(set) var status = Status.stopped
     @Published private(set) var hd = false
+    /// Imagem vindo pela nuvem da Yoosee, e nao pela rede da casa.
+    @Published private(set) var porNuvem = false
 
     let view: DisplayView
     /// Numero da ultima ordem da tela; avisos de ordens antigas sao ignorados.
@@ -58,6 +61,9 @@ final class CameraStream: ObservableObject, Identifiable {
     private let queue: DispatchQueue
     private let audio = AudioPlayer()
     private var client: RTSPClient?
+    private var nuvem: ClienteNuvem?
+    private var sessaoVencida: SessaoNuvem?
+    private var hevc = false
     private var decoder: VideoDecoder?
     private var media = RTSPClient.MediaInfo()
     private var soundOn = false
@@ -80,6 +86,8 @@ final class CameraStream: ObservableObject, Identifiable {
 
     func start(hd: Bool) {
         self.hd = hd
+        // pela nuvem, a camera de 10 digitos so tem uma qualidade: nao vale reconectar
+        if porNuvem, status == .live, (settings.nuvemID?.count ?? 0) > 9 { return }
         status = .connecting
         order += 1
         let number = order
@@ -128,7 +136,16 @@ final class CameraStream: ObservableObject, Identifiable {
 
     // MARK: Conexao (fila da camera)
 
+    /// Move um pouco a camera pela nuvem. Ela nao confirma o movimento.
+    func gira(_ opcao: UInt8) {
+        for i in 0..<5 {
+            queue.asyncAfter(deadline: .now() + 0.25 * Double(i)) { self.nuvem?.gira(opcao) }
+        }
+    }
+
     private func disconnect() {
+        nuvem?.para()
+        nuvem = nil
         if let client {
             client.stop()
             releasedAt = Date()
@@ -137,7 +154,7 @@ final class CameraStream: ObservableObject, Identifiable {
         decoder = nil
         lastImage = nil
         lastFrameAt = nil
-        audio.stop()
+        audio.reset()
     }
 
     private func connect(_ settings: CameraSettings, hd: Bool) {
@@ -148,11 +165,88 @@ final class CameraStream: ObservableObject, Identifiable {
         let wait = max(0, 1.5 - Date().timeIntervalSince(releasedAt))
         queue.asyncAfter(deadline: .now() + wait) {
             guard current == self.attempt else { return }
-            self.open(settings, hd: hd, current: current)
+            self.choose(settings, hd: hd, current: current)
         }
     }
 
+    /// Em casa liga direto na camera; fora de casa, pela nuvem.
+    private func choose(_ settings: CameraSettings, hd: Bool, current: Int) {
+        guard let id = settings.nuvemID, ContaNuvem.configurada else {
+            return open(settings, hd: hd, current: current)
+        }
+        // duas falhas seguidas em casa: tenta uma vez pela nuvem
+        if failures % 3 == 2 { return openCloud(id, settings, hd: hd, current: current) }
+        RedeDaCasa.alcanca(settings.host, fila: queue) { home in
+            guard current == self.attempt else { return }
+            if home {
+                self.open(settings, hd: hd, current: current)
+            } else {
+                self.openCloud(id, settings, hd: hd, current: current)
+            }
+        }
+    }
+
+    private func openCloud(_ id: String, _ settings: CameraSettings, hd: Bool, current: Int) {
+        publish(cloud: true)
+        startedAt = Date()
+        watch(settings, hd: hd, current: current, first: 45)
+        let expired = sessaoVencida
+        Task {
+            do {
+                let session = try await ContaNuvem.unica.sessao(vencida: expired)
+                queue.async {
+                    guard current == self.attempt else { return }
+                    self.start(session, id, settings, hd: hd, current: current)
+                }
+            } catch {
+                let problem = error as? NuvemErro ?? NuvemErro(texto: "falha na nuvem")
+                queue.async {
+                    guard current == self.attempt else { return }
+                    if problem.contaRecusada {
+                        self.attempt += 1
+                        self.disconnect()
+                        self.publish(.conta(problem.texto))
+                    } else {
+                        self.retry(settings, hd: hd, reason: problem.texto)
+                    }
+                }
+            }
+        }
+    }
+
+    private func start(_ session: SessaoNuvem, _ id: String, _ settings: CameraSettings, hd: Bool, current: Int) {
+        // se a qualidade baixa nao abrir, a proxima tentativa usa a alta
+        guard let cloud = session.cliente(para: id, hd: hd || failures % 2 == 1, fila: queue) else {
+            attempt += 1
+            publish(.conta("Entre de novo na conta Yoosee nos ajustes"))
+            return
+        }
+        cloud.aoReceber = { [weak self] unit in
+            guard let self, current == self.attempt else { return }
+            switch unit {
+            case .video(let data, let hevc):
+                if self.decoder == nil || self.hevc != hevc {
+                    let decoder = VideoDecoder(hevc: hevc)
+                    decoder.onFrame = { [weak self] image in self?.received(image) }
+                    self.decoder = decoder
+                    self.hevc = hevc
+                }
+                self.decoder?.add(annexB: data)
+            case .som(let frames, let codec):
+                if self.soundOn { self.audio.play(frames: frames, codec: codec) }
+            }
+        }
+        cloud.aoFalhar = { [weak self] problem in
+            guard let self, current == self.attempt else { return }
+            if problem.sessaoVencida { self.sessaoVencida = session }
+            self.retry(settings, hd: hd, reason: problem.texto)
+        }
+        nuvem = cloud
+        cloud.comeca()
+    }
+
     private func open(_ settings: CameraSettings, hd: Bool, current: Int) {
+        publish(cloud: false)
         let client = RTSPClient(config: .init(
             host: settings.host, path: hd ? "/onvif1" : "/onvif2", user: settings.user,
             password: settings.withoutPassword ? "" : Keychain.password(for: settings.id),
@@ -191,14 +285,14 @@ final class CameraStream: ObservableObject, Identifiable {
     }
 
     /// Confere de 2 em 2 segundos se a imagem continua chegando.
-    private func watch(_ settings: CameraSettings, hd: Bool, current: Int) {
+    private func watch(_ settings: CameraSettings, hd: Bool, current: Int, first: TimeInterval = 18) {
         queue.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, current == self.attempt else { return }
-            let limit: TimeInterval = self.lastFrameAt == nil ? 18 : 8
+            let limit: TimeInterval = self.lastFrameAt == nil ? first : 8
             if Date().timeIntervalSince(self.lastFrameAt ?? self.startedAt) > limit {
                 self.retry(settings, hd: hd, reason: "sem imagem")
             } else {
-                self.watch(settings, hd: hd, current: current)
+                self.watch(settings, hd: hd, current: current, first: first)
             }
         }
     }
@@ -226,6 +320,10 @@ final class CameraStream: ObservableObject, Identifiable {
             publish(.live)
         }
         DispatchQueue.main.async { self.view.show(image) }
+    }
+
+    private func publish(cloud: Bool) {
+        DispatchQueue.main.async { if self.porNuvem != cloud { self.porNuvem = cloud } }
     }
 
     private func publish(_ new: Status) {

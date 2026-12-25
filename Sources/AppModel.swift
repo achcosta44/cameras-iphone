@@ -26,7 +26,7 @@ final class AppModel: ObservableObject {
     var main: CameraStream { streams.first { $0.id == mainID } ?? streams[0] }
 
     private var missingPassword: Bool {
-        streams.contains { !$0.settings.withoutPassword && Keychain.password(for: $0.id).isEmpty }
+        streams.contains { !$0.settings.withoutPassword && $0.settings.nuvemID == nil && Keychain.password(for: $0.id).isEmpty }
     }
 
     // MARK: Ligar e desligar
@@ -77,7 +77,16 @@ final class AppModel: ObservableObject {
     func move(_ direction: PTZ.Direction) {
         guard !moving else { return }
         moving = true
-        let host = main.settings.host
+        let stream = main
+        let host = stream.settings.host
+        if stream.porNuvem {
+            stream.gira(direction.nuvem)
+            Task {
+                try? await Task.sleep(nanoseconds: 1_300_000_000)
+                moving = false
+            }
+            return
+        }
         Task {
             let ok = await PTZ.move(host: host, direction)
             moving = false

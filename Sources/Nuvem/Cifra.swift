@@ -9,6 +9,8 @@ struct NuvemErro: Error, Equatable {
     var texto: String
     /// O servidor recusou a sessao guardada: vale entrar de novo na conta.
     var sessaoVencida = false
+    /// E-mail ou senha errados: nao adianta insistir.
+    var contaRecusada = false
 }
 
 func le<T: FixedWidthInteger>(_ v: T) -> Bytes { withUnsafeBytes(of: v.littleEndian) { Bytes($0) } }

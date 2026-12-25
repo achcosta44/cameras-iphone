@@ -132,6 +132,9 @@ struct CameraCard: View {
                 .font(isMain ? .headline : .caption.bold())
                 .lineLimit(isMain ? 1 : 2)
                 .minimumScaleFactor(0.8)
+            if stream.porNuvem {
+                Image(systemName: "cloud.fill").font(.caption2).foregroundColor(.gray).accessibilityLabel("Pela nuvem")
+            }
             Spacer(minLength: 2)
             if isMain { Text("SD").font(.caption).foregroundColor(stream.hd ? .gray : .white) }
             Toggle("Alta definição", isOn: Binding(get: { stream.hd }, set: { model.setHD($0, for: stream) }))
@@ -158,13 +161,18 @@ struct CameraCard: View {
             .padding(6)
             .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
         case .wrongPassword:
+            aviso("Confira a senha da câmera")
+        case .conta(let texto):
+            aviso(texto)
+        }
+    }
+
+    private func aviso(_ texto: String) -> some View {
             VStack(spacing: 6) {
-                Text("Confira a senha da câmera").font(.caption.bold())
-                Button("Abrir ajustes") { model.showSettings = true }.font(.caption)
+                Text(texto).font(.caption.bold()).multilineTextAlignment(.center)                Button("Abrir ajustes") { model.showSettings = true }.font(.caption)
             }
             .padding(8)
             .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-        }
     }
 }
 
