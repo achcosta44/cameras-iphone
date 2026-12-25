@@ -169,7 +169,8 @@ struct CameraCard: View {
 
     private func aviso(_ texto: String) -> some View {
             VStack(spacing: 6) {
-                Text(texto).font(.caption.bold()).multilineTextAlignment(.center)                Button("Abrir ajustes") { model.showSettings = true }.font(.caption)
+                Text(texto).font(.caption.bold()).multilineTextAlignment(.center)
+                Button("Abrir ajustes") { model.showSettings = true }.font(.caption)
             }
             .padding(8)
             .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
