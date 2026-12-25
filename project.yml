@@ -20,6 +20,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: br.casa.cameras.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/Amr
+        OTHER_LDFLAGS: -lamrnb -lc++
     info:
       path: Info.plist
       properties:

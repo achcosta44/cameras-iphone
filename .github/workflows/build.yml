@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: montar
+  cancel-in-progress: true
+
 env:
   # versao conferida do projeto de onde vem o protocolo e as cameras simuladas
   HA_YOOSEE: b34f324ad116c92cd02e922cefb6b287b8abf3ec
@@ -32,13 +36,13 @@ jobs:
   som:
     runs-on: macos-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Abrir o som no simulador
         run: |
+          bash amr.sh iphonesimulator arm64-apple-ios16.0-simulator AmrTeste completo
           xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios16.0-simulator \
-            -o som Sources/SomComprimido.swift Testes/som.swift
+            -o som Sources/SomComprimido.swift Testes/som.swift -LAmrTeste -lamrnb -lc++
           say -o fala.aiff "teste de som da camera"
           afconvert -f adts -d aac@16000 -c 1 fala.aiff fala.aac
           ID=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
@@ -56,6 +60,9 @@ jobs:
           curl -fsSL -o Sources/app_keys.json \
             "https://raw.githubusercontent.com/bukta-attila/ha-yoosee/$HA_YOOSEE/custom_components/yoosee_cloud/app_keys.json"
           echo "$CHAVES_SHA256  Sources/app_keys.json" | shasum -a 256 -c
+
+      - name: Montar o decodificador de som
+        run: bash amr.sh iphoneos arm64-apple-ios16.0 Amr
 
       - name: Gerar projeto
         run: |
@@ -83,7 +90,7 @@ jobs:
           path: Cameras.ipa
 
   publicar:
-    needs: [testar, montar]
+    needs: [testar, som, montar]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

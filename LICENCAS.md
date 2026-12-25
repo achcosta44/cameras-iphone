@@ -26,3 +26,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+O app também inclui o decodificador de som AMR do
+[opencore-amr](https://github.com/BelledonneCommunications/opencore-amr) (Copyright PacketVideo e Martin Storsjö), sob a
+[licença Apache 2.0](http://www.apache.org/licenses/LICENSE-2.0).
