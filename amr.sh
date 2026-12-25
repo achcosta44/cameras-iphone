@@ -23,9 +23,9 @@ lista=$(grep -v '^#' amrnb/Makefile.am | grep -oE "\\\$\(($partes)\)/[a-z0-9_A-Z
   sed -e "s#\$(DEC_SRC_DIR)#$BASE/amr_nb/dec/src#" -e "s#\$(ENC_SRC_DIR)#$BASE/amr_nb/enc/src#" \
       -e "s#\$(COMMON_SRC_DIR)#$BASE/amr_nb/common/src#")
 export SDK="$1" ALVO="$2" SAIDA BASE OPCOES="${opcoes[*]:-}"
-echo "amrnb/wrapper.cpp $lista" | tr ' ' '\n' | grep . | xargs -P 4 -I{} bash -c '
+echo "amrnb/wrapper.cpp $lista" | tr ' ' '\n' | grep . | xargs -P 4 -n 1 bash -c '
   xcrun -sdk "$SDK" clang++ -c -O2 -w -target "$ALVO" $OPCOES -Ioscl -I"$BASE/amr_nb/dec/src" -I"$BASE/amr_nb/common/include" \
     -I"$BASE/amr_nb/dec/include" -I"$BASE/common/dec/include" -I"$BASE/amr_nb/enc/src" \
-    -o "$SAIDA/obj/$(echo "{}" | tr / _).o" "{}"'
+    -o "$SAIDA/obj/$(echo "$1" | tr / _).o" "$1"' _
 xcrun -sdk "$1" libtool -static -no_warning_for_no_symbols -o "$SAIDA/libamrnb.a" "$SAIDA"/obj/*.o
 rm -r "$SAIDA/obj"

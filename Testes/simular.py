@@ -159,6 +159,40 @@ async def gwell(ponte):
     srv.close()
 
 
+def abre64(chave, dados, voltas=6):
+    """Desfaz o rc5_64_encrypt do projeto de referencia."""
+    m = 2 ** 64 - 1
+    t, w = 2 * (voltas + 1), list(struct.unpack(f"<{len(chave) // 8}Q", chave))
+    s = [(0xB7E151628AED2A6B + i * 0x9E3779B97F4A7C15) & m for i in range(t)]
+    i = j = a = b = 0
+    for _ in range(3 * max(t, len(w))):
+        a = s[i] = fake_iot.iot._rotl64((s[i] + a + b) & m, 3)
+        b = w[j] = fake_iot.iot._rotl64((w[j] + a + b) & m, a + b)
+        i, j = (i + 1) % t, (j + 1) % len(w)
+    saida = b""
+    for a, b in struct.iter_unpack("<2Q", dados):
+        for i in range(voltas, 0, -1):
+            b = fake_iot.iot._rotl64((b - s[2 * i + 1]) & m, -a) ^ a
+            a = fake_iot.iot._rotl64((a - s[2 * i]) & m, -b) ^ b
+        saida += struct.pack("<2Q", (a - s[0]) & m, (b - s[1]) & m)
+    return saida
+
+
+class ServidorIoT(fake_iot.FakeServer):
+    """O servidor de referencia usa uma chave fixa; o app sorteia uma nova a cada entrada."""
+
+    def datagram_received(self, data, addr):
+        iot = fake_iot.iot
+        if data[:1] == b"\x7f" and data[1] == iot.FT_CERTIFY:
+            f = iot.decode(data)
+            if not f.opt & iot.OPT_ACK:
+                chave = abre64(fake_iot.TOKEN[48:64], f.body[8:40])
+                assert iot.rc5_64_encrypt(fake_iot.TOKEN[48:64], chave) == f.body[8:40]
+                assert struct.unpack_from("<I", f.body, 4)[0] == iot.material_hash(chave)
+                fake_iot.MATERIAL = chave
+        super().datagram_received(data, addr)
+
+
 async def iot(espera):
     nome = "10 digitos" + (", com empurrao" if espera else "")
     giros = []
@@ -175,7 +209,7 @@ async def iot(espera):
     formato += struct.pack("<IHBBH2xI", 16000, 1024, 1, 15, 1280, 720)
     cam = fake_iot.FakeCamera(formato + tudo, wait_for_kick=espera, drop_every=9)
     tr, srv = await asyncio.get_running_loop().create_datagram_endpoint(
-        lambda: fake_iot.FakeServer(camera=cam), local_addr=("127.0.0.1", 0))
+        lambda: ServidorIoT(camera=cam), local_addr=("127.0.0.1", 0))
     r = await roda("iot", srv.port, QUADROS, fake_iot.TERM_ID, fake_iot.TOKEN.hex())
     confere(nome + ": erro", r["erro"], "")
     confere(nome + ": video", r["videos"], videos)
@@ -190,11 +224,11 @@ async def iot(espera):
 
 async def iot_recusas():
     loop = asyncio.get_running_loop()
-    tr, srv = await loop.create_datagram_endpoint(lambda: fake_iot.FakeServer(token=bytes(64)), local_addr=("127.0.0.1", 0))
+    tr, srv = await loop.create_datagram_endpoint(lambda: ServidorIoT(token=bytes(64)), local_addr=("127.0.0.1", 0))
     r = await roda("iot", srv.port, 1, fake_iot.TERM_ID, fake_iot.TOKEN.hex())
     confere("sessao vencida", r["vencida"], True)
     tr.close()
-    tr, srv = await loop.create_datagram_endpoint(lambda: fake_iot.FakeServer(error=8000), local_addr=("127.0.0.1", 0))
+    tr, srv = await loop.create_datagram_endpoint(lambda: ServidorIoT(error=8000), local_addr=("127.0.0.1", 0))
     r = await roda("iot", srv.port, 1, fake_iot.TERM_ID, fake_iot.TOKEN.hex())
     confere("camera desligada", "desligada" in r["erro"], True)
     tr.close()
