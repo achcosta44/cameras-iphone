@@ -59,7 +59,7 @@ def acha(rotulo):
     except ET.ParseError:
         return None
     for n in raiz.iter("node"):
-        if rotulo in (n.get("text"), n.get("content-desc")):
+        if rotulo.lower() in ((n.get("text") or "").lower(), (n.get("content-desc") or "").lower()):  # ha celular que poe em maiusculas
             x0, y0, x1, y1 = map(int, re.findall(r"\d+", n.get("bounds")))
             return (x0 + x1) // 2, (y0 + y1) // 2
     return None
@@ -158,9 +158,9 @@ adb("shell", "am", "force-stop", APP)
 adb("shell", "appops", "set", APP, "REQUEST_INSTALL_PACKAGES", "allow")
 abre("--ez", "simulado", "true", "--es", "origem", "http://10.0.2.2:8000/")
 toca("Baixar e instalar")
-espera("confirmacao do Android", lambda: next((n for n in ("Update", "UPDATE", "Install", "INSTALL") if acha(n)), None), 40)
+espera("confirmacao do Android", lambda: next((n for n in ("Update", "Install") if acha(n)), None), 40)
 tela("7-atualizar")
-for n in ("Update", "UPDATE", "Install", "INSTALL"):
+for n in ("Update", "Install"):
     if acha(n):
         toca(n)
         break
