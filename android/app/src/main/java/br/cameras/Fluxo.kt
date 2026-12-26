@@ -29,6 +29,7 @@ class Fluxo(val id: String, val nome: String, private val conta: Conta) {
     var hd = false
         private set
     var aoMudar: (() -> Unit)? = null
+    var aoAvisar: ((String) -> Unit)? = null
     /** Tamanho da imagem; muda quando troca a qualidade. */
     @Volatile var largura = 1280
         private set
@@ -163,6 +164,7 @@ class Fluxo(val id: String, val nome: String, private val conta: Conta) {
                 tentaDeNovo(hd, e.texto)
             }
         }
+        c.aoAvisar = { t -> tela.post { aoAvisar?.invoke(t) } }
         nuvem = c
         c.comeca()
     }

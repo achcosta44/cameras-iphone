@@ -110,6 +110,7 @@ class MainActivity : Activity() {
             val f = Fluxo(a.id, a.nome, conta)
             val k = Cartao(this, f, { destaca(f) }, { ligado -> f.liga(ligado) }, { resolve(f) })
             f.aoMudar = { k.atualiza() }
+            f.aoAvisar = ::diz
             k
         }
         (cartoes.firstOrNull { it.fluxo.id == principal } ?: cartoes[0]).principal = true

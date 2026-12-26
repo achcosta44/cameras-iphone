@@ -1,4 +1,5 @@
-// Protocolo da nuvem Yoosee/Gwell, adaptado de github.com/bukta-attila/ha-yoosee (licenca MIT, ver LICENCAS.md)
+// Protocolo da nuvem Yoosee/Gwell, adaptado de github.com/bukta-attila/ha-yoosee; setas adaptadas de
+// github.com/lucas-fsousa/CommunityCamGuard (licencas MIT, ver LICENCAS.md)
 package br.cameras.nuvem
 
 /** Cameras com identificacao de 10 digitos. `ficha` sao os 64 bytes da chave de acesso da conta. */
@@ -37,6 +38,12 @@ class ClienteIoT(
     private var aceito = false
     private var chegouVideo = false
     private val separador = SeparadorIoT()
+
+    // setas: "apertou" comeca a girar e "soltou" para
+    private var girando = -1
+    private var toque = 0
+    /** Ultimo "soltou" ainda sem confirmacao. */
+    private var soltando: UInt? = null
 
     // Quadros
 
@@ -378,13 +385,59 @@ class ClienteIoT(
 
     override fun gira(opcao: Int) {
         if (!vivo || !aceito) return
-        dados.envia(by(2, (sorteador.nextInt(16) shl 4) or 1, 32, 0) + cifraMidia.cifrado(blocoDeGiro(opcao)))
+        if (girando != opcao) {
+            solta()
+            soltando = null
+            girando = opcao
+            seta(opcao, false)
+        }
+        // com a seta segurada, novos pedidos chegam antes deste prazo e o giro continua
+        val n = ++toque
+        depois(0.35) { if (n == toque) solta() }
+    }
+
+    private fun seta(opcao: Int, soltou: Boolean): Pair<Bytes, UInt> {
+        val texto = "{\"type\":2,\"data\":{\"dir\":$opcao,\"touchType\":${if (soltou) 1 else 0}}}".toByteArray()
+        val recado = by(1, 0xFF, 0, 0) + aleatorio(4) + texto
+        val corpo = le32(2u) + le64(aparelho) + le64(eu) + le32(aleatorio32() and 0x7FFFFFFFu) + le16(recado.size) + zeros(2) + recado
+        val s = proximo()
+        val q = mensagem(0xB9, corpo, s, PEDE_ACK)
+        servidor?.let { udp?.envia(q, it) }
+        return q to s
+    }
+
+    private fun solta() {
+        if (girando < 0) return
+        val (q, s) = seta(girando, true)
+        girando = -1
+        soltando = s
+        // a camera so para quando recebe: repete ate confirmar
+        depois(0.3) { if (soltando == s) reenvia(q, s, 1) }
+    }
+
+    private fun reenvia(q: Bytes, s: UInt, n: Int) {
+        if (n > 5) {
+            soltando = null
+            aoAvisar?.invoke("A câmera não respondeu às setas")
+            return
+        }
+        servidor?.let { udp?.envia(q, it) }
+        depois(0.3) { if (soltando == s) reenvia(q, s, n + 1) }
+    }
+
+    private fun respostaDaSeta(b: Bytes) {
+        if (b.size < 36 || b.u64(12) != aparelho || b.u8(28) != 1) return
+        val erro = Regex("\"err\"\\s*:\\s*(-?\\d+)").find(String(b.parte(36, b.size)))?.groupValues?.get(1) ?: return
+        val para = servidor ?: return
+        udp?.envia(mensagem(0xBA, zeros(4) + b.parte(12, 20) + b.parte(4, 12) + b.parte(20, 24) + zeros(4), proximo(), PEDE_ACK), para)
+        if (erro != "0") aoAvisar?.invoke("A câmera recusou girar (código $erro)")
     }
 
     override fun despede() {
         pedidos.clear()
         val para = servidor
         if (passo < 1 || para == null) return
+        solta()
         val corpo = le32(1u) + le64(aparelho) + le64(eu) + aleatorio(4) + zeros(4) + le32(0u) + le32(link) + le32(link) +
             le32(0x4E22u) + zeros(8)
         udp?.envia(mensagem(0xB9, corpo, proximo(), PEDE_ACK), para)
@@ -415,7 +468,13 @@ class ClienteIoT(
                 else -> return falha("a câmera recusou a chamada ($codigo)")
             }
         }
+        if (ack && q.tipo == 0xB9) {
+            if (q.seq == soltando) soltando = null
+            if (b.size >= 4 && b.u16(2) != 0) aoAvisar?.invoke("A nuvem recusou girar (código ${b.u16(2)})")
+            return
+        }
         if (!ack && q.tipo == 0xB9) {
+            if (b.size >= 4 && b.u32(0) == 2u) return respostaDaSeta(b)
             if (b.size >= 0x2C && b.u8(0) and 1 != 0 && b.u8(0x1C) in listOf(0, 2, 3, 4, 9) && b.u32(0x20) == link) {
                 falha("a câmera encerrou a chamada")
             }

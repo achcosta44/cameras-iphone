@@ -27,6 +27,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+O comando das setas das câmeras de 10 dígitos foi adaptado do projeto
+[CommunityCamGuard](https://github.com/lucas-fsousa/CommunityCamGuard), sob a mesma licença MIT acima
+(Copyright (c) 2026 Community Cam Guard contributors).
+
 O app também inclui o decodificador de som AMR do
 [opencore-amr](https://github.com/BelledonneCommunications/opencore-amr) (Copyright PacketVideo e Martin Storsjö), sob a
 [licença Apache 2.0](http://www.apache.org/licenses/LICENSE-2.0).

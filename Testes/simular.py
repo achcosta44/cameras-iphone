@@ -181,8 +181,35 @@ def abre64(chave, dados, voltas=6):
 class ServidorIoT(fake_iot.FakeServer):
     """O servidor de referencia usa uma chave fixa; o app sorteia uma nova a cada entrada."""
 
+    def __init__(self, **k):
+        super().__init__(**k)
+        self.setas, self.perdidos = [], 0
+
+    def seta(self, f, addr):
+        """Aperta e solta. Perde o primeiro "soltou" da ultima direcao, para o app ter de repetir."""
+        iot = fake_iot.iot
+        um, para, de, numero, n = struct.unpack_from("<IQQIH", f.body)
+        recado = f.body[28:28 + n]
+        assert (um, para, de, len(f.body)) == (2, fake_iot.IOT_DEVICE, int(fake_iot.TERM_ID), 28 + n), f.body
+        assert recado[:4] == b"\x01\xff\0\0"
+        m = json.loads(recado[8:])
+        assert m["type"] == 2
+        passo = m["data"]["dir"], m["data"]["touchType"]
+        if passo == (3, 1) and not self.perdidos:
+            self.perdidos += 1
+            return
+        self.setas.append(passo)
+        self.send(addr, f.magic, f.type, f.peer_id, f.seq, iot.OPT_SESSION | iot.OPT_ACK, bytes(8))
+        volta = recado[:8] + b"{\"type\":2,\"err\":0}"
+        self.send(addr, f.magic, f.type, f.peer_id, 700 + len(self.setas), iot.OPT_SESSION | iot.OPT_NEED_ACK,
+                  struct.pack("<IQQIHH", 2, de, para, 900 + len(self.setas), len(volta), 0) + volta)
+
     def datagram_received(self, data, addr):
         iot = fake_iot.iot
+        if data[:1] == b"\x7e" and data[1] == iot.FT_INNER:
+            f = iot.decode(data, self.key)
+            if not f.opt & iot.OPT_ACK and f.body[:4] == struct.pack("<I", 2):
+                return self.seta(f, addr)
         if data[:1] == b"\x7f" and data[1] == iot.FT_CERTIFY:
             f = iot.decode(data)
             if not f.opt & iot.OPT_ACK:
@@ -195,15 +222,6 @@ class ServidorIoT(fake_iot.FakeServer):
 
 async def iot(espera):
     nome = "10 digitos" + (", com empurrao" if espera else "")
-    giros = []
-    original = iot_media.RecordReader.feed
-
-    def feed(self, data):
-        r = original(self, data)
-        giros.extend(b for k, b in r if k == iot_media.TLV_USER)
-        return r
-
-    iot_media.RecordReader.feed = feed
     videos, sons, tudo = filme(0, lambda: sorteio.randbytes(200))
     formato = synth_av.MAGIC + struct.pack("<BBH", 0, 1, 0) + bytes((4, 0, 0, 0))
     formato += struct.pack("<IHBBH2xI", 16000, 1024, 1, 15, 1280, 720)
@@ -214,12 +232,12 @@ async def iot(espera):
     confere(nome + ": erro", r["erro"], "")
     confere(nome + ": video", r["videos"], videos)
     confere(nome + ": som", (r["sons"], r["codec"], r["hevc"]), (sons, "aac", False))
-    confere(nome + ": setas", giros, [mtp.build_user_data(0, i, b"") for i in range(4)])
+    confere(nome + ": setas", (srv.setas, srv.perdidos), ([(i, t) for i in range(4) for t in (0, 1)], 1))
+    confere(nome + ": recibos das setas", srv.receipts, [901 + i for i in range(8)])
     await asyncio.sleep(0.2)
     confere(nome + ": despedida", bool(cam.hung_up), True)
     cam.stop()
     tr.close()
-    iot_media.RecordReader.feed = original
 
 
 async def iot_recusas():

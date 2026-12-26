@@ -8,6 +8,8 @@ import kotlin.concurrent.thread
 abstract class ClienteNuvem(val fila: Fila) {
     var aoReceber: ((Unidade) -> Unit)? = null
     var aoFalhar: ((NuvemErro) -> Unit)? = null
+    /** Recado para a pessoa sobre as setas. */
+    var aoAvisar: ((String) -> Unit)? = null
     protected var udp: SocketUDP? = null
     var vivo = true
         private set

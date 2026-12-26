@@ -52,6 +52,10 @@ final class ClienteIoT: ClienteNuvem {
     private var controle: KCP!
     private var restoDados = Bytes(), restoControle = Bytes()
     private var aceito = false, chegouVideo = false
+    // setas: "apertou" comeca a girar e "soltou" para
+    private var girando: UInt8?
+    private var toque = 0
+    private var soltando: UInt32?
     private let separador = SeparadorIoT()
 
     /// `ficha` sao os 64 bytes da chave de acesso da conta.
@@ -479,13 +483,66 @@ final class ClienteIoT: ClienteNuvem {
 
     override func gira(_ opcao: UInt8) {
         guard vivo, aceito else { return }
-        let r: Bytes = [2, (UInt8.random(in: 0...15) << 4) | 1, 32, 0]
-        dados.envia(r + cifraMidia.cifrado(Self.blocoDeGiro(opcao)))
+        if girando != opcao {
+            solta()
+            soltando = nil
+            girando = opcao
+            _ = seta(opcao, soltou: false)
+        }
+        // com a seta segurada, novos pedidos chegam antes deste prazo e o giro continua
+        toque += 1
+        let n = toque
+        depois(0.35) { [weak self] in if let self, n == self.toque { self.solta() } }
+    }
+
+    // Setas adaptadas de github.com/lucas-fsousa/CommunityCamGuard (licenca MIT, ver LICENCAS.md)
+    private func seta(_ opcao: UInt8, soltou: Bool) -> (Bytes, UInt32) {
+        let texto = "{\"type\":2,\"data\":{\"dir\":\(opcao),\"touchType\":\(soltou ? 1 : 0)}}"
+        var recado: Bytes = [1, 0xFF, 0, 0]
+        recado += aleatorio(4)
+        recado += Bytes(texto.utf8)
+        var corpo = le(UInt32(2))
+        corpo += le(aparelho)
+        corpo += le(eu)
+        corpo += le(UInt32.random(in: 0...0x7FFF_FFFF))
+        corpo += le(UInt16(recado.count))
+        corpo += zeros(2)
+        corpo += recado
+        let s = proximo()
+        let q = mensagem(0xB9, corpo, seq: s, op: Op.pedeAck)
+        if let servidor { udp?.envia(q, servidor) }
+        return (q, s)
+    }
+
+    private func solta() {
+        guard let opcao = girando else { return }
+        let (q, s) = seta(opcao, soltou: true)
+        girando = nil
+        soltando = s
+        // a camera so para quando recebe: repete ate confirmar
+        depois(0.3) { [weak self] in self?.reenvia(q, s, 1) }
+    }
+
+    private func reenvia(_ q: Bytes, _ s: UInt32, _ n: Int) {
+        guard soltando == s, n <= 5, let servidor else { return }
+        udp?.envia(q, servidor)
+        depois(0.3) { [weak self] in self?.reenvia(q, s, n + 1) }
+    }
+
+    private func respostaDaSeta(_ b: Bytes) {
+        guard b.count >= 36, b.u64(12) == aparelho, b[28] == 1, let servidor else { return }
+        var corpo = zeros(4)
+        corpo += b[12..<20]
+        corpo += b[4..<12]
+        corpo += b[20..<24]
+        corpo += zeros(4)
+        udp?.envia(mensagem(0xBA, corpo, seq: proximo(), op: Op.pedeAck), servidor)
     }
 
     override func despede() {
         pedidos.removeAll()
         guard passo >= 1, let servidor else { return }
+        solta()
         var corpo = le(UInt32(1))
         corpo += le(aparelho)
         corpo += le(eu)
@@ -522,7 +579,12 @@ final class ClienteIoT: ClienteNuvem {
             case let codigo: return falha("a câmera recusou a chamada (\(codigo))")
             }
         }
+        if ack, q.tipo == 0xB9 {
+            if q.seq == soltando { soltando = nil }
+            return
+        }
         if !ack, q.tipo == 0xB9 {
+            if b.count >= 4, b.u32(0) == 2 { return respostaDaSeta(b) }
             if b.count >= 0x2C, b[0] & 1 != 0, [0, 2, 3, 4, 9].contains(b[0x1C]), b.u32(0x20) == link {
                 falha("a câmera encerrou a chamada")
             }
