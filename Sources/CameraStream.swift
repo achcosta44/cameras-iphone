@@ -136,11 +136,11 @@ final class CameraStream: ObservableObject, Identifiable {
 
     // MARK: Conexao (fila da camera)
 
-    /// Move um pouco a camera pela nuvem. Ela nao confirma o movimento.
+    /// Um passo da camera pela nuvem. Ela nao confirma o movimento.
     func gira(_ opcao: UInt8) {
-        for i in 0..<5 {
-            queue.asyncAfter(deadline: .now() + 0.25 * Double(i)) { self.nuvem?.gira(opcao) }
-        }
+        // nas cameras de 8 digitos (Portao), esquerda e direita chegam trocadas
+        let trocada = (settings.nuvemID?.count ?? 10) < 10 && opcao < 2
+        queue.async { self.nuvem?.gira(trocada ? 1 - opcao : opcao) }
     }
 
     private func disconnect() {

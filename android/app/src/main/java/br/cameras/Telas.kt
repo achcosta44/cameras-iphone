@@ -1,5 +1,6 @@
 package br.cameras
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -10,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -183,6 +185,31 @@ class Cartao(c: Context, val fluxo: Fluxo, aoTocar: () -> Unit, aoTrocarHD: (Boo
     companion object { const val BARRA = 42 }
 }
 
+/** Um toque faz uma vez; segurando, repete ate soltar. */
+@SuppressLint("ClickableViewAccessibility") // o clique comum continua valendo para o leitor de tela
+private fun View.repeteSegurando(acao: () -> Unit) {
+    val repete = object : Runnable {
+        override fun run() {
+            acao()
+            postDelayed(this, 250)
+        }
+    }
+    setOnTouchListener { v, e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                v.isPressed = true
+                acao()
+                postDelayed(repete, 450)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                v.isPressed = false
+                removeCallbacks(repete)
+            }
+        }
+        true
+    }
+}
+
 /** Controle redondo: setas em volta e foto no centro. */
 class Controle(c: Context, gira: (Int) -> Unit, foto: () -> Unit) : ViewGroup(c) {
     val titulo = c.texto(12f, Cor.apagado).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -194,9 +221,13 @@ class Controle(c: Context, gira: (Int) -> Unit, foto: () -> Unit) : ViewGroup(c)
         }
     }
     // na ordem dos comandos da camera: esquerda, direita, cima, baixo
-    val setas = listOf("Mover para a esquerda" to 270f, "Mover para a direita" to 90f, "Mover para cima" to 0f, "Mover para baixo" to 180f)
+    private val setas = listOf("Mover para a esquerda" to 270f, "Mover para a direita" to 90f, "Mover para cima" to 0f, "Mover para baixo" to 180f)
         .mapIndexed { i, (rotulo, giro) ->
-            c.botaoIcone(R.drawable.seta, rotulo) { gira(i) }.apply { rotation = giro; background = fundoRedondo(0, 999, true) }
+            c.botaoIcone(R.drawable.seta, rotulo) { gira(i) }.apply {
+                rotation = giro
+                background = fundoRedondo(0, 999, true)
+                repeteSegurando { gira(i) }
+            }
         }
     private val camera = c.botaoIcone(R.drawable.foto, "Tirar foto", foto).apply {
         background = RippleDrawable(ColorStateList.valueOf(Color.argb(90, 255, 255, 255)), GradientDrawable().apply {

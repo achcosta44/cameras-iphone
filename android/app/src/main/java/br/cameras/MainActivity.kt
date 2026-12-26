@@ -41,7 +41,7 @@ class MainActivity : Activity() {
     private var palco: Palco? = null
     private var botaoSom: ImageButton? = null
     private var ativa = false
-    private var girando = false
+    private lateinit var atualizacao: Atualizacao
     private var comSom = true
 
     override fun onCreate(salvo: Bundle?) {
@@ -53,6 +53,7 @@ class MainActivity : Activity() {
         gostos = getSharedPreferences("gostos", MODE_PRIVATE)
         comSom = gostos.getBoolean("som", true)
         Simulacao.prepara(this)
+        atualizacao = Atualizacao(this)
         abre(Simulacao.sessao ?: conta.salva)
         ajustaBarras(resources.configuration)
     }
@@ -61,6 +62,7 @@ class MainActivity : Activity() {
         super.onStart()
         ativa = true
         liga()
+        atualizacao.confere()
     }
 
     override fun onStop() {
@@ -71,6 +73,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         cartoes.forEach { it.fluxo.encerra() }
+        atualizacao.encerra()
         super.onDestroy()
     }
 
@@ -191,15 +194,8 @@ class MainActivity : Activity() {
     }
 
     private fun gira(opcao: Int) {
-        if (girando) return
         if (grande.fluxo.estado != Estado.AoVivo) return diz("Espere a imagem aparecer")
-        girando = true
-        controle?.setas?.forEach { it.alpha = 0.45f }
         grande.fluxo.gira(opcao)
-        tela.postDelayed({
-            girando = false
-            controle?.setas?.forEach { it.alpha = 1f }
-        }, 1300)
     }
 
     private val apagaRecado = Runnable { controle?.recado?.text = "" }

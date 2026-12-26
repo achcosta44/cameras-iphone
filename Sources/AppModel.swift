@@ -82,7 +82,7 @@ final class AppModel: ObservableObject {
         if stream.porNuvem {
             stream.gira(direction.nuvem)
             Task {
-                try? await Task.sleep(nanoseconds: 1_300_000_000)
+                try? await Task.sleep(nanoseconds: 250_000_000)
                 moving = false
             }
             return

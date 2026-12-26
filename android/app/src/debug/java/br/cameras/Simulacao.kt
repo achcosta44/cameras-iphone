@@ -16,6 +16,9 @@ import br.cameras.nuvem.Unidade
 object Simulacao {
     var sessao: SessaoNuvem? = null
         private set
+    /** De onde vem a versao nova, no teste da atualizacao. */
+    var origem: String? = null
+        private set
     private lateinit var arquivos: AssetManager
     private val amr by lazy { arquivos.open("amr.bin").use { it.readBytes() }.toList().chunked(32).map { it.toByteArray() } }
 
@@ -24,6 +27,7 @@ object Simulacao {
         cofre.guarda("teste", "segredo/ção")
         Log.i("Cameras", "cofre " + (if (cofre.le("teste") == "segredo/ção") "ok" else "ERRADO"))
         cofre.guarda("teste", "")
+        origem = a.intent.getStringExtra("origem")
         if (!a.intent.getBooleanExtra("simulado", false)) return
         arquivos = a.assets
         sessao = SessaoNuvem(emptyMap(), listOf(AparelhoNuvem("4300000001", "Porta da Rua", null), AparelhoNuvem("10000001", "Portão", "x")))

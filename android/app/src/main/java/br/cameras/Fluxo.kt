@@ -95,9 +95,11 @@ class Fluxo(val id: String, val nome: String, private val conta: Conta) {
         if (!ligado) calaSom()
     }
 
-    /** Move um pouco a camera. Ela nao confirma o movimento. */
+    /** Um passo da camera. Ela nao confirma o movimento. */
     fun gira(opcao: Int) {
-        for (i in 0 until 5) fila.depois(0.25 * i) { nuvem?.gira(opcao) }
+        // nas cameras de 8 digitos (Portao), esquerda e direita chegam trocadas
+        val certa = if (id.length < 10 && opcao < 2) 1 - opcao else opcao
+        fila.ja { nuvem?.gira(certa) }
     }
 
     // Conexao
