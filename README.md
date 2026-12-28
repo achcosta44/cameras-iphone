@@ -12,3 +12,7 @@ O GitHub Actions monta o arquivo `Cameras.ipa` a cada alteração; ele aparece e
 ## Android
 
 A pasta `android` tem o mesmo app para Android 8 ou mais novo, sempre pela nuvem da Yoosee. Baixe o `Cameras.apk` em **Releases > Câmeras para Android**. As senhas ficam cifradas no celular, com a chave guardada no Android Keystore.
+
+## Computador
+
+A pasta `pc` tem o mesmo app para Windows. O GitHub Actions monta o `Cameras.jar`, que roda no Java 8 ou mais novo e abre em uma janela do Chrome ou do Edge. A conta fica cifrada com a proteção do próprio Windows. Só atende o próprio computador.

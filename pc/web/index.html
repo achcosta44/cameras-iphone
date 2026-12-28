@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0f11">
+<title>Câmeras</title>
+<link rel="icon" href="icone.png">
+<style>
+  :root { --bg:#0e0f11; --card:#1a1c20; --fg:#e8e8e8; --muted:#9aa0aa; --accent:#3b82f6; --line:#2c2f36; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:"Segoe UI",system-ui,sans-serif; }
+  body { display:flex; flex-direction:column; user-select:none; }
+  button { font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:9px; padding:7px 13px; font-size:14px; cursor:pointer; }
+  button:hover { border-color:#4b505c; }
+  button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  :focus-visible { outline:2px solid #8ab4ff; outline-offset:2px; }
+  header { display:flex; align-items:center; gap:8px; padding:10px 16px; }
+  h1 { font-size:18px; margin:0; font-weight:600; flex:1; }
+  [hidden] { display:none !important; }
+
+  main { flex:1; min-height:0; display:grid; gap:14px; padding:0 16px 16px;
+    grid-template-columns:minmax(0,1fr) clamp(230px, 24vw, 340px); grid-template-rows:auto minmax(0,1fr); grid-template-areas:"main sub" "main pad"; }
+  .cam { background:var(--card); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; min-height:0; }
+  .cam.main { grid-area:main; }
+  .cam.sub { grid-area:sub; cursor:pointer; }
+  .cam.sub:hover { box-shadow:0 0 0 2px var(--accent); }
+  .bar { display:flex; align-items:center; gap:8px; padding:8px 12px; font-size:14px; }
+  .bar b { flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#dc4a4a; flex-shrink:0; }
+  .dot.ok { background:#2fbf5b; box-shadow:0 0 6px #2fbf5b; }
+  .view { position:relative; background:#000; flex:1; min-height:0; }
+  .cam.sub .view { aspect-ratio:16/9; flex:none; }
+  .view canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  .view .aviso { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:center;
+    text-align:center; padding:14px; font-size:14px; background:rgba(0,0,0,.6); }
+  .cam.main .aviso { font-size:16px; }
+  .view .troca { position:absolute; right:7px; bottom:7px; font-size:14px; background:rgba(0,0,0,.6); border-radius:6px; padding:2px 8px; }
+  .cam.main .troca { display:none; }
+  .view .flash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity .35s; }
+  .view .flash.on { opacity:.85; transition:none; }
+
+  .sw { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; color:var(--muted); }
+  .sw input { position:absolute; opacity:0; width:0; height:0; }
+  .sw i { position:relative; width:34px; height:19px; border-radius:10px; background:#3a3d45; transition:background .2s; }
+  .sw i::after { content:''; position:absolute; top:2px; left:2px; width:15px; height:15px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .sw input:checked + i { background:var(--accent); }
+  .sw input:checked + i::after { transform:translateX(15px); }
+  .sw input:focus-visible + i { outline:2px solid #8ab4ff; outline-offset:2px; }
+  .sw .l, .sw.hd .r { color:var(--fg); font-weight:600; }
+  .sw.hd .l { color:var(--muted); font-weight:400; }
+
+  #pad { grid-area:pad; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:0; }
+  #pad .alvo { font-size:13px; color:var(--muted); }
+  #pad .alvo b { color:var(--fg); font-weight:600; }
+  .roda { position:relative; width:min(100%, 210px, 38vh); aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 50% 30%, #2b2e36 0%, #1b1d22 70%);
+    border:1px solid #30333b; box-shadow:inset 0 1px 0 rgba(255,255,255,.06), inset 0 -6px 14px rgba(0,0,0,.35), 0 8px 22px rgba(0,0,0,.45); }
+  .seta { position:absolute; width:30%; height:30%; padding:0; border:none; border-radius:50%; background:transparent; color:#c9cdd6;
+    display:flex; align-items:center; justify-content:center; transition:background .15s, transform .1s; touch-action:none; }
+  .seta svg { width:58%; height:58%; pointer-events:none; }
+  .seta:hover { color:#fff; background:rgba(255,255,255,.06); }
+  .seta.busy { background:rgba(59,130,246,.35); color:#fff; transform:scale(.94); }
+  .foto { position:absolute; left:31%; top:31%; width:38%; height:38%; padding:0; border-radius:50%; border:2px solid #4b505c; color:#fff;
+    background:linear-gradient(180deg, #3b3f4a, #262930); box-shadow:0 3px 10px rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; transition:transform .1s; }
+  .foto svg { width:46%; height:46%; }
+  .foto:active { transform:scale(.93); background:var(--accent); }
+  #msg { font-size:13px; min-height:38px; text-align:center; color:#f59e9e; }
+  #msg.bom { color:#7ee2a0; }
+  #msg button { background:none; border:none; padding:0 4px; color:#8ab4ff; text-decoration:underline; font-size:13px; }
+  #dica { font-size:12px; color:var(--muted); text-align:center; }
+
+  @media (max-width:760px) {
+    body { overflow:auto; }
+    main { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto auto; grid-template-areas:"main main" "sub pad"; align-items:start; flex:none; }
+    .cam.main .view { aspect-ratio:16/9; flex:none; }
+  }
+  :fullscreen { background:#000; }
+
+  .centro { max-width:370px; margin:auto; padding:20px; width:100%; }
+  form { display:flex; flex-direction:column; gap:12px; }
+  h2 { margin:0; font-size:20px; }
+  p { margin:0; color:var(--muted); font-size:14px; line-height:1.45; }
+  input[type=email], input[type=password] { font:inherit; background:#121418; color:var(--fg); border:1px solid #3a3e47; border-radius:10px; padding:12px; font-size:16px; }
+  form button { padding:11px; font-size:15px; }
+  .erro { color:#f59e9e; min-height:20px; font-size:14px; }
+  dialog { background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:14px; padding:20px; width:min(360px, 92vw); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog input { width:100%; }
+</style>
+</head>
+<body>
+<header id="topo" hidden>
+  <h1>Câmeras</h1>
+  <button id="som"></button>
+  <button id="ajustes">Ajustes</button>
+</header>
+<main id="tela" hidden>
+  <section id="pad">
+    <div class="alvo">Controlando: <b></b></div>
+    <div class="roda"></div>
+    <div id="msg" role="status"></div>
+    <div id="dica">Setas do teclado movem · Espaço tira foto<br>Dois cliques na imagem: tela cheia</div>
+  </section>
+</main>
+<section id="aviso" class="centro"><p>Abrindo…</p></section>
+<dialog id="janela"></dialog>
+
+<script type="module">
+const chave = location.hash.slice(1);
+const $ = s => document.querySelector(s);
+const lembra = { le: k => { try { return localStorage.getItem(k); } catch { return null; } }, poe: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+async function pede(nome, corpo = {}, busca = '') {
+  let r;
+  try {
+    r = await fetch('api/' + nome + busca, { method: 'POST', headers: { 'X-Chave': chave }, body: corpo instanceof Blob ? corpo : JSON.stringify(corpo) });
+  } catch { throw new Error('O app foi fechado. Abra de novo.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || 'Não funcionou, tente de novo');
+  return j;
+}
+
+// ---------- som: so da camera em destaque ----------
+let comSom = lembra.le('som') !== '0';
+const som = {
+  ctx: null, quando: 0, taxa: 0, aac: null, amr: null,
+  toca(taxa, canais) { // canais: lista de Float32Array
+    if (!comSom) return;
+    if (!this.ctx || this.taxa !== taxa) {
+      this.ctx?.close();
+      this.ctx = new AudioContext({ sampleRate: taxa });
+      this.medidor = this.ctx.createAnalyser();
+      this.medidor.connect(this.ctx.destination);
+      this.taxa = taxa; this.quando = 0;
+    }
+    const c = this.ctx, agora = c.currentTime;
+    if (c.state !== 'running') { c.resume(); return; }
+    if (this.quando < agora) this.quando = agora + 0.18;
+    if (this.quando - agora > 0.8) return; // muito atraso: pula para acompanhar a imagem
+    const b = c.createBuffer(canais.length, canais[0].length, taxa);
+    canais.forEach((d, i) => b.copyToChannel(d, i));
+    const f = c.createBufferSource();
+    f.buffer = b; f.connect(this.medidor); f.start(this.quando);
+    this.quando += b.duration;
+  },
+  cala() {
+    this.ctx?.close(); this.ctx = null;
+    if (this.aac?.state === 'configured') this.aac.close();
+    this.aac = null;
+  },
+  recebe(tipo, d) {
+    if (!comSom) return;
+    const quadros = [];
+    for (let p = 0; p + 2 <= d.length;) { const n = d[p] | d[p + 1] << 8; quadros.push(d.subarray(p + 2, p + 2 + n)); p += 2 + n; }
+    if (tipo === 3) this.abreAMR(quadros);
+    else if (tipo === 4) quadros.forEach(q => this.abreAAC(q));
+    else this.toca(8000, [Float32Array.from(quadros.flatMap(q => [...q]), alaw)]);
+  },
+  abreAAC(d) { // quadros ADTS, as vezes varios colados
+    for (let p = 0; p + 7 < d.length && d[p] === 0xFF;) {
+      const n = (d[p + 3] & 3) << 11 | d[p + 4] << 3 | d[p + 5] >> 5;
+      if (n <= 7 || p + n > d.length) return;
+      if (this.aac?.state !== 'configured') {
+        this.aac = new AudioDecoder({
+          output: a => {
+            const canais = Array.from({ length: a.numberOfChannels }, (_, i) => {
+              const c = new Float32Array(a.numberOfFrames); a.copyTo(c, { planeIndex: i, format: 'f32-planar' }); return c;
+            });
+            this.toca(a.sampleRate, canais); a.close();
+          },
+          error: e => { console.warn('som', e); this.aac = null; }
+        });
+        const taxas = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+        this.aac.configure({ codec: 'mp4a.40.2', sampleRate: taxas[d[p + 2] >> 2 & 15] || 16000, numberOfChannels: Math.max(1, (d[p + 2] & 1) << 2 | d[p + 3] >> 6) });
+      }
+      this.aac.decode(new EncodedAudioChunk({ type: 'key', timestamp: performance.now() * 1000, data: d.slice(p, p + n) }));
+      p += n;
+    }
+  },
+  abreAMR(quadros) {
+    if (!this.amr) { this.amr = {}; carregaAMR().then(a => this.amr = a, e => console.warn('som', e)); return; }
+    if (!this.amr.decodifica) return;
+    const tamanhos = [13, 14, 16, 18, 20, 21, 27, 32];
+    const bons = quadros.filter(q => q.length && q.length >= (tamanhos[q[0] >> 3 & 15] || Infinity));
+    if (!bons.length) return;
+    const tudo = new Float32Array(bons.length * 160);
+    bons.forEach((q, i) => tudo.set(this.amr.decodifica(q), i * 160));
+    this.toca(8000, [tudo]);
+  }
+};
+function alaw(v) {
+  const a = v ^ 0x55, base = (a & 15) << 4, parte = (a & 0x70) >> 4;
+  const t = parte === 0 ? base + 8 : parte === 1 ? base + 0x108 : (base + 0x108) << (parte - 1);
+  return (a & 0x80 ? t : -t) / 32768;
+}
+async function carregaAMR() {
+  const modulo = await WebAssembly.compileStreaming(fetch('amr.wasm'));
+  const vazios = {};
+  for (const i of WebAssembly.Module.imports(modulo)) (vazios[i.module] ??= {})[i.name] = () => 0;
+  const x = (await WebAssembly.instantiate(modulo, vazios)).exports;
+  x._initialize?.();
+  const estado = x.Decoder_Interface_init(), entra = x.malloc(64), sai = x.malloc(320);
+  return { decodifica(q) {
+    new Uint8Array(x.memory.buffer, entra, 64).set(q.subarray(0, 64));
+    x.Decoder_Interface_Decode(estado, entra, sai, 0);
+    return Float32Array.from(new Int16Array(x.memory.buffer, sai, 160), v => v / 32768);
+  } };
+}
+
+// ---------- video ----------
+function partes(d) { // separa o quadro nos marcadores 00 00 01
+  const saida = []; let inicio = -1, i = 0;
+  const fecha = ate => { if (inicio < 0) return; while (ate > inicio && d[ate - 1] === 0) ate--; if (ate - inicio > 2) saida.push(d.subarray(inicio, ate)); };
+  while (i + 2 < d.length) {
+    if (d[i + 2] > 1) i += 3;
+    else if (d[i + 2] === 1 && d[i] === 0 && d[i + 1] === 0) { fecha(i); inicio = i + 3; i += 3; }
+    else i++;
+  }
+  fecha(d.length);
+  return saida;
+}
+const igual = (a, b) => a && a.length === b.length && a.every((v, i) => v === b[i]);
+const hex = v => v.toString(16).padStart(2, '0').toUpperCase();
+function nomeDoVideo(hevc, sps) {
+  if (!hevc) return 'avc1.' + hex(sps[1]) + hex(sps[2]) + hex(sps[3]);
+  const s = []; // tira os bytes de protecao (00 00 03)
+  for (let i = 0; i < sps.length && s.length < 16; i++) if (!(sps[i] === 3 && sps[i - 1] === 0 && sps[i - 2] === 0)) s.push(sps[i]);
+  let compat = 0;
+  for (let i = 0; i < 32; i++) if (s[4 + (i >> 3)] >> (7 - i % 8) & 1) compat += 2 ** i;
+  const extras = s.slice(8, 14); while (extras.length && !extras.at(-1)) extras.pop();
+  return ['hev1', s[3] & 31, compat.toString(16).toUpperCase(), (s[3] & 32 ? 'H' : 'L') + s[14], ...extras.map(v => v.toString(16).toUpperCase())].join('.');
+}
+
+class Camera {
+  constructor(dados, indice) {
+    this.id = dados.id; this.nome = dados.nome; this.indice = indice; this.vez = -1;
+    this.ultima = 0; this.mostrados = 0; this.erros = 0; this.zera();
+    const el = this.el = document.createElement('section');
+    el.className = 'cam';
+    el.innerHTML = `<div class="bar"><i class="dot"></i><b></b><label class="sw"><span class="l">SD</span><input type="checkbox" aria-label="Alta qualidade"><i></i><span class="r">HD</span></label></div>
+      <div class="view"><canvas width="1280" height="720"></canvas><div class="aviso"><span></span><button hidden></button></div><span class="troca" title="Trocar">⇄</span><div class="flash"></div></div>`;
+    el.querySelector('b').textContent = this.nome;
+    this.tela = el.querySelector('canvas'); this.desenho = this.tela.getContext('2d', { alpha: false });
+    this.chave = el.querySelector('input');
+    el.querySelector('.sw').onclick = e => e.stopPropagation();
+    this.chave.onchange = () => this.liga(this.chave.checked);
+    el.onclick = () => destaca(this);
+    el.querySelector('.view').ondblclick = () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (principal === this) el.querySelector('.view').requestFullscreen();
+    };
+    el.querySelector('.aviso button').onclick = e => { e.stopPropagation(); this.estado.estado === 'semsenha' ? pedeSenha(this) : telaDeEntrada(); };
+    this.muda(dados);
+  }
+  liga(hd) { this.chave.checked = hd; this.pinta(); pede('liga', { id: this.id, hd }).catch(e => diz(e.message)); }
+  muda(dados) {
+    this.estado = dados;
+    if (dados.vez !== this.vez) { this.vez = dados.vez; this.zera(); this.ultima = 0; }
+    this.pinta();
+  }
+  pinta() {
+    if (!this.estado) return;
+    this.el.querySelector('.sw').classList.toggle('hd', this.chave.checked);
+    const viva = this.ultima && performance.now() - this.ultima < 4000;
+    this.el.querySelector('.dot').classList.toggle('ok', !!viva);
+    const { estado, motivo } = this.estado;
+    const t = { esperando: 'Reconectando: ' + motivo, semsenha: 'Falta a senha desta câmera', recusada: motivo }[estado] ?? (this.ultima ? '' : 'Ligando…');
+    this.el.querySelector('.aviso').hidden = !t;
+    this.el.querySelector('.aviso span').textContent = t;
+    const b = this.el.querySelector('.aviso button');
+    b.hidden = estado !== 'semsenha' && estado !== 'recusada';
+    b.textContent = estado === 'semsenha' ? 'Digitar senha' : 'Entrar de novo';
+  }
+  zera() {
+    if (this.dec && this.dec.state !== 'closed') this.dec.close();
+    this.dec = null; this.falta = true; this.ajustes = [];
+  }
+  deuErro(e) {
+    console.warn(this.nome, e?.message || e);
+    this.zera();
+    if (++this.erros >= 4) { this.erros = 0; pede('religa', { id: this.id }).catch(() => {}); }
+  }
+  recebe(hevc, d) {
+    if (this.hevc !== hevc) { this.zera(); this.hevc = hevc; }
+    if (this.dec?.decodeQueueSize > 45) this.falta = true; // computador atrasado: pula para o proximo quadro inteiro
+    const imagem = []; let inteiro = false;
+    for (const p of partes(d)) {
+      const tipo = hevc ? p[0] >> 1 & 63 : p[0] & 31, a = hevc ? tipo - 32 : tipo - 6;
+      if (a >= (hevc ? 0 : 1) && a <= 2) {
+        if (!igual(this.ajustes[a], p)) { // mudou a resolucao ou a configuracao
+          const novos = this.ajustes.slice(); novos[a] = p.slice();
+          this.zera(); this.ajustes = novos;
+        }
+      } else if (hevc ? tipo < 32 : tipo >= 1 && tipo <= 5) {
+        imagem.push(p);
+        if (hevc ? tipo >= 16 && tipo <= 21 : tipo === 5) inteiro = true;
+      }
+    }
+    if (!imagem.length || this.falta && !inteiro) return;
+    const usados = hevc ? [0, 1, 2] : [1, 2];
+    if (usados.some(i => !this.ajustes[i])) return;
+    try {
+      if (!this.dec) {
+        const dec = this.dec = new VideoDecoder({
+          output: f => { if (this.dec === dec) this.mostra(f); f.close(); },
+          error: e => { if (this.dec === dec) this.deuErro(e); }
+        });
+        dec.configure({ codec: nomeDoVideo(hevc, this.ajustes[1]), optimizeForLatency: true });
+      }
+      const tudo = inteiro ? [...usados.map(i => this.ajustes[i]), ...imagem] : imagem;
+      const b = new Uint8Array(tudo.reduce((n, p) => n + p.length + 4, 0));
+      let o = 0;
+      for (const p of tudo) { b[o + 3] = 1; b.set(p, o + 4); o += p.length + 4; }
+      this.dec.decode(new EncodedVideoChunk({ type: inteiro ? 'key' : 'delta', timestamp: Math.round(performance.now() * 1000), data: b }));
+      this.falta = false;
+    } catch (e) { this.deuErro(e); }
+  }
+  mostra(f) {
+    const l = f.displayWidth, a = f.displayHeight;
+    if (this.tela.width !== l || this.tela.height !== a) { this.tela.width = l; this.tela.height = a; }
+    this.desenho.drawImage(f, 0, 0, l, a);
+    const primeira = !this.ultima;
+    this.ultima = performance.now(); this.mostrados++; this.erros = 0;
+    if (primeira) this.pinta();
+  }
+}
+
+// ---------- telas ----------
+let cameras = [], principal = null;
+
+function destaca(c, primeira) {
+  if (principal === c) return;
+  principal = c; lembra.poe('principal', c.id);
+  som.cala();
+  for (const x of cameras) {
+    x.el.classList.toggle('main', x === c); x.el.classList.toggle('sub', x !== c);
+    if (primeira || x.chave.checked !== (x === c)) x.liga(x === c); // destaque em HD, a menor em SD
+  }
+  $('#pad .alvo b').textContent = c.nome;
+}
+function mostraEstado(j) {
+  if (!j.dentro) { if (!$('#aviso form')) telaDeEntrada(); return; }
+  if (!j.cameras.length) { telaDeEntrada('Nenhuma câmera nesta conta. Aceite o compartilhamento no app Yoosee e entre de novo.'); return; }
+  if (cameras.length === j.cameras.length && cameras.every((c, i) => c.id === j.cameras[i].id && c.el.isConnected)) {
+    cameras.forEach((c, i) => c.muda(j.cameras[i]));
+  } else {
+    cameras.forEach(c => { c.zera(); c.el.remove(); });
+    cameras = j.cameras.map((d, i) => new Camera(d, i));
+    $('#tela').prepend(...cameras.map(c => c.el));
+    principal = null;
+    destaca(cameras.find(c => c.id === lembra.le('principal')) || cameras[0], true);
+  }
+  if (!entrando) mostraCameras();
+}
+let entrando = false;
+function mostraCameras() { entrando = false; $('#aviso').hidden = true; $('#aviso').innerHTML = ''; $('#topo').hidden = $('#tela').hidden = false; }
+function centro(html) { $('#topo').hidden = $('#tela').hidden = true; $('#aviso').hidden = false; $('#aviso').innerHTML = html; }
+
+async function telaDeEntrada(motivo = '') {
+  entrando = true;
+  centro(`<form><h2>Conta Yoosee</h2><p>Use o mesmo e-mail e senha do app Yoosee. Ficam guardados e protegidos só neste computador.</p>
+    <input type="email" name="email" placeholder="E-mail" aria-label="E-mail" autocomplete="off" required>
+    <input type="password" name="senha" placeholder="Senha" aria-label="Senha" autocomplete="new-password" required>
+    <button class="on">Entrar</button><button type="button" ${cameras.length ? '' : 'hidden'}>Voltar</button><div class="erro" role="alert"></div></form>`);
+  const f = $('#aviso form'), [entra, volta] = f.querySelectorAll('button'), erro = f.querySelector('.erro');
+  erro.textContent = motivo;
+  volta.onclick = mostraCameras;
+  f.onsubmit = async e => {
+    e.preventDefault();
+    entra.disabled = true; entra.textContent = 'Entrando…'; erro.textContent = '';
+    try {
+      entrando = false;
+      await pede('entra', { email: f.email.value, senha: f.senha.value });
+    } catch (x) { entrando = true; erro.textContent = x.message; }
+    entra.disabled = false; entra.textContent = 'Entrar';
+  };
+  f.email.focus();
+  const { email } = await pede('email').catch(() => ({}));
+  if (email && !f.email.value) { f.email.value = email; f.senha.focus(); }
+}
+
+const caixa = $('#janela');
+function abreCaixa(html) { caixa.innerHTML = html; if (!caixa.open) caixa.showModal(); return caixa.querySelector('form'); }
+function pedeSenha(c) {
+  const f = abreCaixa(`<form><h2></h2><p>É a senha desta câmera no app Yoosee. Ela fica guardada só neste computador.</p>
+    <input type="password" name="senha" placeholder="Senha da câmera" aria-label="Senha da câmera" autocomplete="new-password" required>
+    <button class="on">Salvar</button><button type="button">Cancelar</button><div class="erro" role="alert"></div></form>`);
+  f.querySelector('h2').textContent = c.nome;
+  f.querySelector('[type=button]').onclick = () => caixa.close();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    try { await pede('senha', { id: c.id, senha: f.senha.value, hd: c.chave.checked }); caixa.close(); }
+    catch (x) { f.querySelector('.erro').textContent = x.message; }
+  };
+}
+$('#ajustes').onclick = () => {
+  const f = abreCaixa('<form><h2>Ajustes</h2></form>');
+  const poe = (texto, acao) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = texto; b.onclick = acao; f.append(b); return b; };
+  poe('Abrir a pasta das fotos', () => { caixa.close(); abreFotos(); });
+  cameras.filter(c => c.estado.temSenha).forEach(c => poe('Senha da câmera ' + c.nome, () => pedeSenha(c)));
+  poe('Atualizar a lista de câmeras', () => { caixa.close(); telaDeEntrada(); });
+  const sair = poe('Sair da conta', async () => {
+    if (!sair.dataset.certeza) { sair.dataset.certeza = 1; sair.textContent = 'Clique de novo para sair'; return; }
+    caixa.close();
+    cameras.forEach(c => { c.zera(); c.el.remove(); }); cameras = []; principal = null; som.cala();
+    try { await pede('sai'); } catch (e) { diz(e.message); }
+  });
+  poe('Fechar', () => caixa.close());
+};
+
+// ---------- controles ----------
+let apaga;
+function diz(t, bom) {
+  const m = $('#msg'); m.textContent = t; m.classList.toggle('bom', !!bom);
+  clearTimeout(apaga); apaga = setTimeout(() => m.textContent = '', bom ? 8000 : 4000);
+}
+const abreFotos = () => pede('fotos').catch(e => diz(e.message));
+
+const desenhoSeta = g => `<svg viewBox="0 0 24 24" style="transform:rotate(${g}deg)"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const setas = {}; // 0 esquerda, 1 direita, 2 cima, 3 baixo
+function gira(dir) {
+  if (!principal?.ultima) return diz('Espere a imagem aparecer');
+  setas[dir].classList.add('busy'); clearTimeout(setas[dir].t); setas[dir].t = setTimeout(() => setas[dir].classList.remove('busy'), 220);
+  pede('gira', { id: principal.id, dir }).catch(e => diz(e.message));
+}
+for (const [dir, nome, graus, lugar] of [[2, 'Mover para cima', 0, 'left:35%;top:2%'], [1, 'Mover para a direita', 90, 'top:35%;right:2%'],
+  [3, 'Mover para baixo', 180, 'left:35%;bottom:2%'], [0, 'Mover para a esquerda', 270, 'top:35%;left:2%']]) {
+  const b = setas[dir] = document.createElement('button');
+  b.className = 'seta'; b.style.cssText = lugar; b.innerHTML = desenhoSeta(graus); b.title = nome; b.setAttribute('aria-label', nome);
+  // um clique, um passo; segurando, repete
+  let repete;
+  const solta = () => { clearInterval(repete); repete = null; };
+  b.onpointerdown = e => { if (e.button) return; b.setPointerCapture(e.pointerId); gira(dir); solta(); repete = setInterval(() => gira(dir), 250); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = solta;
+  b.onclick = e => { if (e.detail === 0) gira(dir); }; // Enter no teclado
+  $('.roda').append(b);
+}
+const foto = document.createElement('button');
+foto.className = 'foto'; foto.title = 'Tirar foto'; foto.setAttribute('aria-label', 'Tirar foto');
+foto.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.3-2h6l1.3 2h2.2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12.8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+foto.onclick = tiraFoto;
+$('.roda').append(foto);
+
+async function tiraFoto() {
+  const c = principal;
+  if (!c?.ultima) return diz('Ainda sem imagem para fotografar');
+  const imagem = new Promise(r => c.tela.toBlob(r, 'image/jpeg', 0.95));
+  const f = c.el.querySelector('.flash'); f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 60);
+  try {
+    await pede('foto', await imagem, '?' + c.id);
+    diz('Foto salva em Imagens › Cameras ✓', true);
+    const b = document.createElement('button'); b.textContent = 'Abrir pasta'; b.onclick = abreFotos;
+    $('#msg').append(document.createElement('br'), b);
+  } catch (e) { diz(e.message); }
+}
+
+let ultimaTecla = 0;
+document.addEventListener('keydown', e => {
+  if (caixa.open || $('#tela').hidden || /^(INPUT)$/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
+  const dir = { ArrowLeft: 0, ArrowRight: 1, ArrowUp: 2, ArrowDown: 3 }[e.key];
+  if (dir !== undefined) {
+    e.preventDefault();
+    if (e.repeat && performance.now() - ultimaTecla < 250) return;
+    ultimaTecla = performance.now(); gira(dir);
+  } else if (e.key === ' ' && !e.repeat && e.target.tagName !== 'INPUT') { e.preventDefault(); tiraFoto(); }
+});
+// o espaco ja tira foto: nao deixa clicar tambem no botao que estiver marcado
+document.addEventListener('keyup', e => { if (e.key === ' ' && !caixa.open && !$('#tela').hidden && e.target.tagName === 'BUTTON') e.preventDefault(); });
+
+function pintaSom() { $('#som').textContent = comSom ? 'Som: ligado' : 'Som: desligado'; $('#som').classList.toggle('on', comSom); $('#som').setAttribute('aria-pressed', comSom); }
+$('#som').onclick = () => { comSom = !comSom; lembra.poe('som', comSom ? '1' : '0'); if (!comSom) som.cala(); pintaSom(); };
+pintaSom();
+document.addEventListener('pointerdown', () => som.ctx?.state === 'suspended' && som.ctx.resume());
+setInterval(() => cameras.forEach(c => c.pinta()), 1000);
+
+// ---------- ligacao com o app ----------
+async function escuta() {
+  const r = await fetch('api/fluxo', { headers: { 'X-Chave': chave } });
+  if (!r.ok) throw new Error('chave');
+  const leitor = r.body.getReader();
+  let b = new Uint8Array(1 << 20), n = 0;
+  while (true) {
+    const { done, value } = await leitor.read();
+    if (done) return true;
+    if (n + value.length > b.length) { const maior = new Uint8Array(Math.max(b.length * 2, n + value.length)); maior.set(b.subarray(0, n)); b = maior; }
+    b.set(value, n); n += value.length;
+    let p = 0;
+    while (n - p >= 6) {
+      const t = (b[p] | b[p + 1] << 8 | b[p + 2] << 16 | b[p + 3] << 24) >>> 0;
+      if (n - p < 6 + t) break;
+      const tipo = b[p + 4], c = b[p + 5], d = b.subarray(p + 6, p + 6 + t);
+      if (tipo === 0) {
+        const j = JSON.parse(new TextDecoder().decode(d));
+        if (j.tipo === 'estado') mostraEstado(j);
+        else if (j.tipo === 'recado') diz(j.texto);
+        else if (j.tipo === 'outra') { som.cala(); cameras.forEach(x => x.zera()); centro('<p>As câmeras foram abertas em outra janela.</p>'); return false; }
+      } else if (tipo <= 2) cameras[c]?.recebe(tipo === 2, d);
+      else if (tipo <= 5 && cameras[c] === principal) som.recebe(tipo, d);
+      p += 6 + t;
+    }
+    b.copyWithin(0, p, n); n -= p;
+  }
+}
+window.cameras = { lista: () => cameras, som, principal: () => principal };
+if (!('VideoDecoder' in window)) centro('<p>Este navegador não abre o vídeo das câmeras. Use o Chrome ou o Edge atualizado.</p>');
+else (async () => {
+  for (let falhas = 0; falhas < 6;) {
+    try { if (!await escuta()) return; falhas = 0; } catch (e) { console.warn(e); falhas++; }
+    cameras.forEach(c => c.zera());
+    await espera(1000);
+  }
+  som.cala();
+  centro('<p>O app foi fechado. Abra de novo pelo ícone <b>Câmeras</b>.</p>');
+})();
+</script>
+</body>
+</html>

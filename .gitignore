@@ -16,3 +16,6 @@ android/app/src/main/assets/
 android/app/src/debug/assets/
 *.apk
 *.p12
+
+*.jar
+*.wasm
