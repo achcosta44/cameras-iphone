@@ -31,17 +31,13 @@ jobs:
           path: amr.wasm
 
   montar:
-    needs: som
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: som
-          path: tudo/web
       - name: Montar para o Java 8
         run: |
+          mkdir -p tudo/web
           curl -fsSL --retry 5 --retry-delay 5 -o json.jar https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar
           curl -fsSL --retry 5 --retry-delay 5 -o tudo/app_keys.json \
             "https://raw.githubusercontent.com/bukta-attila/ha-yoosee/$HA_YOOSEE/custom_components/yoosee_cloud/app_keys.json"
@@ -59,8 +55,28 @@ jobs:
           "$JAVA_HOME_8_X64/bin/jar" ufm Cameras.jar manifesto.txt -C tudo .
           "$JAVA_HOME_8_X64/bin/jar" tf Cameras.jar | grep -cE 'web/|app_keys|br/cameras|org/json'
           ls -l Cameras.jar
-      - name: Preparar as cameras simuladas
+      - name: Baixar as cameras simuladas
         run: |
+          git clone -q https://github.com/bukta-attila/ha-yoosee.git "$RUNNER_TEMP/ha-yoosee"
+          git -C "$RUNNER_TEMP/ha-yoosee" checkout -q "$HA_YOOSEE"
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q cryptography==51.0.1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sem-som
+          path: Cameras.jar
+      - name: Testar a ligacao no Java 8
+        run: |
+          printf '#!/bin/sh\nexec "%s/bin/java" -Dfile.encoding=UTF-8 -cp "%s/testes:%s/Cameras.jar" PrincipalKt "$@"\n' "$JAVA_HOME_8_X64" "$PWD" "$PWD" > testar
+          chmod +x testar
+          "$RUNNER_TEMP/py/bin/python" Testes/simular.py "$RUNNER_TEMP/ha-yoosee" ./testar
+
+  videos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           git clone -q https://github.com/bukta-attila/ha-yoosee.git "$RUNNER_TEMP/ha-yoosee"
           git -C "$RUNNER_TEMP/ha-yoosee" checkout -q "$HA_YOOSEE"
@@ -69,14 +85,25 @@ jobs:
           "$RUNNER_TEMP/py/bin/python" android/testes/videos.py "$RUNNER_TEMP/ha-yoosee" videos
       - uses: actions/upload-artifact@v4
         with:
-          name: Cameras
-          path: Cameras.jar
-      - uses: actions/upload-artifact@v4
-        with:
           name: videos
           path: videos
-      - name: Testar a ligacao no Java 8
-        run: |
-          printf '#!/bin/sh\nexec "%s/bin/java" -Dfile.encoding=UTF-8 -cp "%s/testes:%s/Cameras.jar" PrincipalKt "$@"\n' "$JAVA_HOME_8_X64" "$PWD" "$PWD" > testar
-          chmod +x testar
-          "$RUNNER_TEMP/py/bin/python" Testes/simular.py "$RUNNER_TEMP/ha-yoosee" ./testar
+
+  juntar:
+    needs: [som, montar]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sem-som
+      - uses: actions/download-artifact@v4
+        with:
+          name: som
+          path: web
+      - run: |
+          "$JAVA_HOME_8_X64/bin/jar" uf Cameras.jar web/amr.wasm
+          "$JAVA_HOME_8_X64/bin/jar" tf Cameras.jar | grep -E '^web/|app_keys'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cameras
+          path: Cameras.jar
